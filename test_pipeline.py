@@ -98,3 +98,17 @@ class PipelineTest(unittest.TestCase):
     def test_reversal(self):
         self.send(dict(self.first, seq="2", status="FAILED"))
         self.assertEqual([r[-1] for r in self.result()], [1025])
+
+    def test_structural_drift_rolls_back_mixed_batch(self):
+        before = self.db.execute("SELECT COUNT(*) FROM versions").fetchone()
+        good = [self.first[k] for k in FIELDS]
+        good[-1] = "72"
+        for broken in (good + ["extra"], good[:-1]):
+            with self.path.open("w", newline="") as stream:
+                csv.writer(stream).writerows([FIELDS, good, broken])
+            with self.assertRaisesRegex(ValueError, "schema"):
+                ingest(self.db, self.path)
+            self.assertEqual(self.db.execute("SELECT COUNT(*) FROM versions").fetchone(), before)
+
+    def test_decimal_cents_are_exact(self):
+        self.assertEqual(normalize({**self.first, MONEY[-1]: "0.29"})[MONEY[-1]], 29)
