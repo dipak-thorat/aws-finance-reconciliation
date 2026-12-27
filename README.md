@@ -26,13 +26,91 @@ The CI benchmark compares the results of both query plans on each trial. Open th
 
 Run from the repository root with Python 3.11 and synthetic data. No cloud account is required for the local runner.
 
+### Check the Gold report
+
+Run this command from the repository root. It loads the synthetic files into a fresh SQLite database, prints Gold and tests the [walkthrough queries](PROJECT_FLOW.md). It does not change saved data.
+
+```bash
+python -u test_workflow_output.py
+```
+
+**Observed output**
+
+```text
+customer_id | segment | business_date | currency | transactions | spending_cents
+C1 | Retail | 2026-01-01 | INR | 1 | 6000000
+C1 | Retail | 2026-01-01 | USD | 1 | 1025
+.
+----------------------------------------------------------------------
+Ran 1 test in 0.004s
+
+OK
+```
+
+<details>
+<summary>Read the SQL and its result</summary>
+
+```sql
+SELECT * FROM gold ORDER BY customer_id, segment, business_date, currency;
+```
+
+```text
+customer_id | segment | business_date | currency | transactions | spending_cents
+C1 | Retail | 2026-01-01 | INR | 1 | 6000000
+C1 | Retail | 2026-01-01 | USD | 1 | 1025
+```
+
+</details>
+
+### Reproduce the local run
+
+These results use a clean checkout and Python 3.12. Amounts in cents use two decimal places. Runtime varies. The cloud workflow above describes the deployment design.
+
+Run the local suite, including the workflow output check
+
 ```bash
 python -m unittest -v
-python pipeline.py
+```
+
+**Observed output summary**
+
+```text
+Ran 24 tests in 0.057s
+
+OK
+```
+
+Load both input files
+
+```bash
 python pipeline.py
 ```
 
-The second run prints replay for each input and preserves the report in report.db. Inspect the bronze, batches, versions, silver and gold objects in SQLite. The audit tuple gives input rows, newly recorded versions, rejects and repeated versions. Use `python pipeline.py data/full.csv` in a fresh checkout to inspect the initial state before processing data/changes.csv. See [sample output](example.txt).
+**Observed output**
+
+```text
+data/full.csv (6, 4, 1, 1)
+data/changes.csv (1, 1, 0, 0)
+{"customer_id": "C1", "segment": "Retail", "business_date": "2026-01-01", "currency": "INR", "transactions": 1, "spending_cents": 6000000}
+{"customer_id": "C1", "segment": "Retail", "business_date": "2026-01-01", "currency": "USD", "transactions": 1, "spending_cents": 1025}
+```
+
+Replay the same files
+
+```bash
+python pipeline.py
+```
+
+**Observed output**
+
+```text
+data/full.csv replay
+data/changes.csv replay
+{"customer_id": "C1", "segment": "Retail", "business_date": "2026-01-01", "currency": "INR", "transactions": 1, "spending_cents": 6000000}
+{"customer_id": "C1", "segment": "Retail", "business_date": "2026-01-01", "currency": "USD", "transactions": 1, "spending_cents": 1025}
+```
+
+The second pipeline run prints replay for each input and preserves the report in report.db. Inspect the bronze, batches, versions, silver and gold objects in SQLite. The audit tuple gives input rows, newly recorded versions, rejects and repeated versions. Use `python pipeline.py data/full.csv` in a fresh checkout to inspect the initial state before processing data/changes.csv. See [sample output](example.txt).
 
 ## Correctness and recovery
 

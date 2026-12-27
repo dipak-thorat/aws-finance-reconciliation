@@ -14,7 +14,11 @@
 
 Diamonds show decisions, cylinders show storage and dashed arrows show retry paths. This design uses synthetic examples. Managed cloud services require separate validation.
 
+Run `python test_workflow_output.py` from the repository root to check the SQL results below against fresh synthetic data.
+
 ### Storage and consumers
+
+Spark creates the Silver view before checking lookup keys. Only after validation does it write rejected rows, Silver and date-partitioned Gold, in that order. Gold uses the view directly. The local example checks the same account and segment joins.
 
 HISTORY and REFS are S3 input prefixes. OUTPUT is a fresh prefix such as s3://demo-bucket/finance/run42. Freezing history and switching report readers are deployment steps.
 
@@ -66,6 +70,13 @@ def execution_name(version):
 
 assert execution_name("v1") == execution_name("v1")
 assert execution_name("v1") != execution_name("v2")
+print('Same version reuses the name. New version changes it.')
+```
+
+**Observed after the local load**
+
+```text
+Same version reuses the name. New version changes it.
 ```
 
 With `ReportBatchItemFailures` enabled, the handler returns the failed SQS message IDs. One message may contain multiple S3 records. If a later record fails, the earlier record may be delivered again. An existing execution name prevents another start within the service's name retention window. An existing execution can itself have failed, so check its status separately.
@@ -91,13 +102,18 @@ JOIN accounts a ON a.account_id = s.account_id
 JOIN customers c ON c.customer_id = a.customer_id
 WHERE s.status = 'SUCCESS' AND s.kind = 'DEBIT'
   AND a.customer_id = 'C1'
-GROUP BY a.customer_id, c.segment, s.business_date, s.currency;
+GROUP BY a.customer_id, c.segment, s.business_date, s.currency
+ORDER BY s.currency;
 ```
 
-| Date | Segment | Currency | Count | Expected cents |
-|---|---|---|---:|---:|
-| 2026-01-01 | Retail | INR | 1 | 6000000 |
-| 2026-01-01 | Retail | USD | 1 | 1025 |
+**Observed SQLite output**
+
+```text
+customer_id | segment | business_date | currency | transactions | spending_cents
+C1 | Retail | 2026-01-01 | INR | 1 | 6000000
+C1 | Retail | 2026-01-01 | USD | 1 | 1025
+```
+
 
 Compare eligible Silver counts and amounts against Gold for each currency. Investigate any change after the joins.
 
