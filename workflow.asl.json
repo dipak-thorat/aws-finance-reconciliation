@@ -1,0 +1,146 @@
+{
+  "StartAt": "Acquire",
+  "TimeoutSeconds": 3600,
+  "States": {
+    "Acquire": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::dynamodb:putItem",
+      "Parameters": {
+        "TableName": "${LockTable}",
+        "ConditionExpression": "attribute_not_exists(pk)",
+        "Item": {
+          "pk": {
+            "S": "daily_spending"
+          },
+          "holder": {
+            "S.$": "$$.Execution.Id"
+          }
+        }
+      },
+      "ResultPath": null,
+      "Next": "Freeze",
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "DynamoDB.ConditionalCheckFailedException"
+          ],
+          "IntervalSeconds": 10,
+          "MaxAttempts": 6,
+          "BackoffRate": 1.5
+        }
+      ]
+    },
+    "Freeze": {
+      "Type": "Task",
+      "Resource": "${FreezeArn}",
+      "Parameters": {
+        "input.$": "$",
+        "execution.$": "$$.Execution.Id"
+      },
+      "ResultPath": "$.Freeze",
+      "Next": "Compute",
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.failure",
+          "Next": "Review"
+        }
+      ]
+    },
+    "Compute": {
+      "Type": "Task",
+      "Resource": "${ComputeArn}",
+      "Parameters": {
+        "input.$": "$",
+        "execution.$": "$$.Execution.Id"
+      },
+      "ResultPath": "$.Compute",
+      "Next": "Reconcile",
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.failure",
+          "Next": "Review"
+        }
+      ]
+    },
+    "Reconcile": {
+      "Type": "Task",
+      "Resource": "${ReconcileArn}",
+      "Parameters": {
+        "input.$": "$",
+        "execution.$": "$$.Execution.Id"
+      },
+      "ResultPath": "$.Reconcile",
+      "Next": "Approved",
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.failure",
+          "Next": "Review"
+        }
+      ]
+    },
+    "Publish": {
+      "Type": "Task",
+      "Resource": "${PublishArn}",
+      "Parameters": {
+        "input.$": "$",
+        "execution.$": "$$.Execution.Id"
+      },
+      "ResultPath": "$.Publish",
+      "Next": "Release",
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.failure",
+          "Next": "Review"
+        }
+      ]
+    },
+    "Approved": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.Reconcile.ok",
+          "BooleanEquals": true,
+          "Next": "Publish"
+        }
+      ],
+      "Default": "Review"
+    },
+    "Release": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::dynamodb:deleteItem",
+      "Parameters": {
+        "TableName": "${LockTable}",
+        "ConditionExpression": "holder = :id",
+        "Key": {
+          "pk": {
+            "S": "daily_spending"
+          }
+        },
+        "ExpressionAttributeValues": {
+          ":id": {
+            "S.$": "$$.Execution.Id"
+          }
+        }
+      },
+      "ResultPath": null,
+      "End": true
+    },
+    "Review": {
+      "Type": "Fail",
+      "Error": "HoldSnapshot",
+      "Cause": "Review partial writes before releasing the owner lock"
+    }
+  }
+}

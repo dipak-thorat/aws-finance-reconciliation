@@ -22,6 +22,14 @@ try:
             raise AssertionError((table, actual, expected))
     if rejects.count() != 1:
         raise AssertionError("reject count")
+    from spark_job import check_totals
+    check_totals(silver, gold)
+    try:
+        check_totals(silver, gold.limit(0))
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("missing report accepted")
     from spark_capture import capture
     capture(spark, gold)
 finally:

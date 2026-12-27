@@ -120,7 +120,38 @@ Compare eligible Silver counts and amounts against Gold for each currency. Inves
 ## 4. Publish and recover
 
 - **Athena.** Point readers at one validated snapshot. Scanning a parent prefix containing several runs can double totals.
-- **Redshift.** Prepare unpartitioned Parquet in [the required column order](warehouse.sql). Load the temporary table, check nonempty input, uniqueness and totals in the same session. Issue the replacement transaction only after these checks. A diagnostic SELECT alone cannot stop the next statement.
+- **Redshift.** Prepare unpartitioned Parquet in [the required column order](warehouse.sql). Load the temporary table, check nonempty input, uniqueness and totals in the same session. Call checked_load.replace on the same connection with independent control rows. A diagnostic SELECT alone cannot stop the next statement.
 - **Monitoring.** Track queue age, failed executions, unmatched accounts, Spark join skew and publication lag. The workflow must explicitly call [the outcome reporter](infra/outcome.py) for terminal metrics. [Dispatcher tests](test_events.py) illustrate partial retry.
 
 **Recovery rule.** If validation fails, preserve the previous report, correct the input or mapping and rebuild from a recorded snapshot. Treat successful event delivery and successful publication as separate milestones.
+
+<!-- controls -->
+## Release controls
+
+### What prevents two events publishing competing snapshots?
+
+A second writer with an obsolete snapshot ID is refused. A failed replacement rolls back. Replaying the original S3 notification uses the same execution name. The test sends one duplicate and one malformed dead-letter message and retains only the unresolved ID.
+
+[Step Functions definition](workflow.asl.json) · [Snapshot controls](publication.py) · [Redshift loader](checked_load.py)
+
+```bash
+python test_controls.py
+```
+
+**Observed local output** · Python 3.12, synthetic data. Timing varies.
+
+```text
+test_approval_route (__main__.Controls.test_approval_route) ... ok
+test_dead_letter_redrive (__main__.Controls.test_dead_letter_redrive) ... ok
+test_lock_and_retry (__main__.Controls.test_lock_and_retry) ... ok
+test_reject_before_replace (__main__.Controls.test_reject_before_replace) ... ok
+
+----------------------------------------------------------------------
+Ran 4 tests in 0.002s
+
+OK
+```
+
+Configure a Standard workflow with a DynamoDB table keyed by string pk and substitute LockTable, FreezeArn, ComputeArn, ReconcileArn and PublishArn. Each task ARN must invoke a synchronous Lambda adapter that accepts input and execution. Freeze returns an immutable manifest URI. Compute must wait for a complete output or delegate long EMR work to a synchronous job integration. Reconcile returns an object with boolean ok. Publish must be idempotent by execution ID. Pass references rather than report rows. Adapters, service roles and the event subscriptions must be supplied in AWS.
+
+Failure holds the owner lock for review. Before releasing it, verify the execution is terminal and compare the manifest and published snapshot. Redrive only corrected SQS envelopes. An existing failed execution needs explicit recovery. Spark verifies debit counts and cents by date and currency. For the small Redshift demo, checked_load.replace compares every incoming key with independently supplied rows inside a locked transaction.

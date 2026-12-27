@@ -42,6 +42,16 @@ def transform(spark, raw, references):
     return silver, spark.sql((ROOT / "gold.sql").read_text()), rejects
 
 
+def check_totals(silver, gold):
+    keys = ["business_date", "currency"]
+    source = (silver.where("status='SUCCESS' AND kind='DEBIT'").groupBy(*keys)
+              .agg(F.count("*").alias("n"), F.sum("amount").alias("cents")))
+    target = gold.groupBy(*keys).agg(F.sum("transactions").alias("n"),
+                                    F.sum("spending_cents").alias("cents"))
+    if source.exceptAll(target).take(1) or target.exceptAll(source).take(1):
+        raise ValueError("currency reconciliation failed")
+
+
 def read_csv(spark, path, names):
     # Check each header before mapping columns by position.
     frame = (spark.read.option("header", True).option("enforceSchema", False)
@@ -68,5 +78,7 @@ if __name__ == "__main__":
     gold.write.partitionBy('business_date').parquet(args.output + "/gold")
     if spark.read.parquet(args.output + "/gold").count() != gold.count():
         raise ValueError("incomplete report")
+    check_totals(silver, spark.read.parquet(args.output + "/gold").withColumn(
+        "business_date", F.col("business_date").cast("string")))
     print("Validated", args.output)
     spark.stop()

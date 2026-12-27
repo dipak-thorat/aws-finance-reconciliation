@@ -9,8 +9,4 @@ COPY incoming FROM '${snapshot_uri}' IAM_ROLE '${role_arn}' FORMAT AS PARQUET;
 -- Stop if the following query returns any rows. Compare totals to the run audit.
 SELECT customer_id, business_date, currency, COUNT(*) AS copies
 FROM incoming GROUP BY 1,2,3 HAVING COUNT(*) > 1;
--- Execute the following transaction separately after validation.
-BEGIN;
-DELETE FROM daily_spending WHERE EXISTS (SELECT 1 FROM incoming);
-INSERT INTO daily_spending SELECT * FROM incoming;
-COMMIT;
+-- Finish with checked_load.replace(connection, independent_rows) in this same session.

@@ -6,6 +6,13 @@
 
 Reconcile transactions with account and customer lookups. A correction to transaction 1001 changes the daily INR total from 50,000.00 to 60,000.00. USD 10.25 stays separate. Failed payments and credits are excluded.
 
+<!-- controls -->
+**28 local tests passed** · [Failure and recovery example](PROJECT_FLOW.md#release-controls) · [Test code](test_controls.py)
+
+What prevents two events publishing competing snapshots? A second writer with an obsolete snapshot ID is refused. A failed replacement rolls back. Replaying the original S3 notification uses the same execution name. The test sends one duplicate and one malformed dead-letter message and retains only the unresolved ID.
+
+<!-- end controls -->
+
 ## Detailed workflow
 
 [![AWS Finance Reconciliation flowchart with decisions and recovery paths](workflow.svg)](workflow.svg)
@@ -75,7 +82,7 @@ python -m unittest -v
 **Observed output summary**
 
 ```text
-Ran 24 tests in 0.057s
+Ran 28 tests in 0.064s
 
 OK
 ```
@@ -123,13 +130,13 @@ The second pipeline run prints replay for each input and preserves the report in
 
 Use versioned S3 objects with unique keys under landing/. Route ObjectCreated events through standard SNS with the envelope enabled into SQS. Enable partial batch responses and a dead-letter queue. Configure events.handler with BUCKET and WORKFLOW_ARN. The Lambda derives a stable execution name from bucket, decoded key and version. Alarm on failed Standard executions and retry failed work explicitly.
 
-The external workflow must serialize publications, collect a complete immutable history under the input prefix and supply a unique output path. Prepare accounts.csv and customers.csv under REFS. Submit from the repository on EMR with values for HISTORY, REFS and OUTPUT.
+The workflow.asl.json template requires configured task ARNs and a DynamoDB lock table. Its tasks must serialize publications, collect a complete immutable history under the input prefix and supply a unique output path. Prepare accounts.csv and customers.csv under REFS. Submit from the repository on EMR with values for HISTORY, REFS and OUTPUT.
 
 ```bash
 spark-submit --master yarn --deploy-mode cluster --py-files contract.py --files silver.sql,gold.sql spark_job.py --history "$HISTORY" --refs "$REFS" --output "$OUTPUT"
 ```
 
-Check row counts, rejection reasons and currency totals. Point a Glue table at the validated Gold prefix for Athena. For Redshift, materialize unpartitioned Gold in the required column order and follow warehouse.sql in a staging session. Record the successful input manifest only after reconciliation. A failed run leaves the previous published prefix available. The workflow, infrastructure and catalog promotion are external integration steps.
+Check row counts, rejection reasons and currency totals. Point a Glue table at the validated Gold prefix for Athena. For Redshift, materialize unpartitioned Gold in the required column order and run warehouse.sql in a staging session and call checked_load.replace with independent control rows on the same connection. Record the successful input manifest only after reconciliation. A failed run leaves the previous published prefix available. The workflow, infrastructure and catalog promotion are external integration steps.
 
 ## Scope
 
