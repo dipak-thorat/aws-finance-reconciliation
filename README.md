@@ -2,6 +2,8 @@
 
 [![CI](https://github.com/thoratdataengineer-gif/aws-finance-reconciliation/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/thoratdataengineer-gif/aws-finance-reconciliation/actions/workflows/ci.yml)
 
+**[Project flow and worked example](PROJECT_FLOW.md)** · Trace a repeated S3 notification and reconcile the report before publication.
+
 Reconcile transactions with account and customer lookups. A correction to transaction 1001 changes the daily INR total from 50,000.00 to 60,000.00. USD 10.25 stays separate. Failed payments and credits are excluded.
 
 ```mermaid
