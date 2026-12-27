@@ -24,3 +24,21 @@ class EventTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             dispatch(self.body, self.client, "other", "arn")
         self.client.start_execution.assert_not_called()
+
+    def test_unversioned_source(self):
+        with self.assertRaisesRegex(ValueError, "versioned"):
+            dispatch(self.body.replace("v1", "null"), self.client, "demo", "arn")
+        self.client.start_execution.assert_not_called()
+
+    def test_partial_retry(self):
+        import sys
+        from events import handler
+        from unittest.mock import patch
+        sdk = Mock()
+        sdk.client.return_value = self.client
+        with patch.dict(sys.modules, boto3=sdk), patch.dict("os.environ", BUCKET="demo", WORKFLOW_ARN="arn"):
+            result = handler({"Records": [
+                {"messageId": "ok", "body": self.body},
+                {"messageId": "bad", "body": "malformed"}]}, None)
+        self.assertEqual(result, {"batchItemFailures": [{"itemIdentifier": "bad"}]})
+        self.client.start_execution.assert_called_once()

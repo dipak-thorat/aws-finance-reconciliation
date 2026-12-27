@@ -1,11 +1,19 @@
 # Event-driven financial reconciliation on AWS
 
+[![CI](https://github.com/thoratdataengineer-gif/aws-finance-reconciliation/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/thoratdataengineer-gif/aws-finance-reconciliation/actions/workflows/ci.yml)
+
 Reconcile transactions with account and customer lookups. A correction to transaction 1001 changes the daily INR total from 50,000.00 to 60,000.00. USD 10.25 stays separate. Failed payments and credits are excluded.
 
 ```mermaid
 flowchart LR
     S3 --> SNS --> SQS --> Lambda --> StepFunctions --> EMR --> Parquet --> Athena
 ```
+
+## Performance and operations
+
+[100,000-row SQL comparison](evidence/README.md) · [Query plans and raw trials](evidence/benchmark.json) · [Terraform monitoring](infra/README.md)
+
+The CI benchmark compares the results of both query plans on each trial. Open the Spark job summary for task counts and shuffle metrics. The monitoring configuration is validated separately from a live deployment.
 
 ## Reproduce the result
 

@@ -22,5 +22,7 @@ try:
             raise AssertionError((table, actual, expected))
     if rejects.count() != 1:
         raise AssertionError("reject count")
+    from spark_capture import capture
+    capture(spark, gold)
 finally:
     spark.stop()
