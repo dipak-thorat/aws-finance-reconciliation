@@ -8,21 +8,46 @@
 
 ## 1. Route one object version
 
-```mermaid
-flowchart TD
-    A["Versioned S3 landing file"] --> B["SNS notification in SQS"]
-    B --> C{"Lambda validates event"}
-    C -->|Invalid| D["Report failed SQS message"]
-    C -->|Valid| E["Name execution by object version"]
-    E -->|Already exists| F["Inspect existing execution"]
-    E -->|New| G["Standard Step Functions workflow"]
-    G --> H["Plan a complete immutable snapshot"]
-    H --> I["EMR Spark validates and joins"]
-    I --> J{"Reconciliation passes?"}
-    J -->|No| K["Retain last published snapshot"]
-    J -->|Yes| L["Promote Athena location"]
-    J -->|Yes| M["Stage separate Redshift export"]
-```
+Follow the numbered steps down each panel. Side branches show controls, exceptions and recovery. The architecture describes the intended deployment. Sample results use synthetic records.
+
+### 1. Route a versioned S3 event
+
+[![Route a versioned S3 event, steps 1 to 5](workflow-1.svg)](workflow-1.svg)
+
+[Open full size](workflow-1.svg) · [Read the code](events.py)
+
+### 2. Build the EMR snapshot
+
+[![Build the EMR snapshot, steps 6 to 10](workflow-2.svg)](workflow-2.svg)
+
+[Open full size](workflow-2.svg) · [Read the code](spark_job.py)
+
+### 3. Validate and release the report
+
+[![Validate and release the report, steps 11 to 15](workflow-3.svg)](workflow-3.svg)
+
+[Open full size](workflow-3.svg) · [Read the code](warehouse.sql)
+
+<details>
+<summary>Read all 15 steps as text</summary>
+
+1. **S3 object created** — A versioned CSV lands under the landing/ prefix. *Input* — An overwritten key has a new version. A repeated event keeps the same version.
+2. **SNS to SQS** — Deliver the SNS envelope to a queue consumed by Lambda. *Setup* — Enable partial batch responses so successful messages need no retry.
+3. **Valid notification?** — Unwrap the body and check bucket, decoded key and version. *No • retry* — Report the failed SQS message ID. Reject null versions and unexpected sources.
+4. **Identify the execution** — Hash the canonical bucket, key and version into a name. *Example* — Two deliveries of v1 share a name. Version v2 gets a new execution name.
+5. **Start Step Functions** — Request a Standard workflow using that name and input. *Already exists* — Inspect the existing execution. A repeated event cannot repair a failed run.
+6. **Plan the complete input** — An external workflow must lock publication and freeze history. *Design* — Record the manifest, reference files and a fresh run path. One event is a trigger.
+7. **EMR Spark job** — Validate CSV headers and write raw Parquet with source paths. *Input* — Load account and customer reference tables alongside the transaction history.
+8. **Clean and rank** — Reject malformed amounts, deduplicate and rank versions by ID. *Stop* — Fail on conflicting versions or an empty valid history. Keep the last good report.
+9. **Valid reference keys?** — Check unique keys and use anti joins to find missing references. *No • stop* — Repair duplicate accounts or missing customers before joining any amounts.
+10. **Build Gold in Spark SQL** — Join successful debits to accounts, then to customer segments. *Example* — A1 maps to C1 in Retail. Group by customer, segment, day and currency.
+11. **Write the snapshot** — Store rejects, Silver and Gold under the new output prefix. *Partition* — Gold uses business_date. Keep each version separate from the published path.
+12. **Read-back count equal?** — Compare persisted Gold rows with the Spark result. *No • stop* — Investigate incomplete output. Rebuild in a new path before promotion.
+13. **Reconcile the snapshot** — Compare eligible debits to grouped totals by currency. *Sample result* — Retail C1 has INR 60,000.00 and USD 10.25 in separate groups.
+14. **Choose a serving path** — Point Athena to one validated snapshot or stage Redshift data. *Redshift* — Export unpartitioned Parquet in column order. COPY, check keys and totals, then replace in one transaction.
+15. **Report the outcome** — The workflow runner must call infra/outcome.py at completion. *Monitoring* — Emit success or failure once. Check queue age and failed executions separately.
+
+</details>
 
 [events.py](events.py) unwraps the SNS message, decodes the S3 key, checks the bucket and accepts object creation events under `landing/` ending in `.csv`. A missing or null version cannot identify immutable input.
 

@@ -6,10 +6,27 @@
 
 Reconcile transactions with account and customer lookups. A correction to transaction 1001 changes the daily INR total from 50,000.00 to 60,000.00. USD 10.25 stays separate. Failed payments and credits are excluded.
 
-```mermaid
-flowchart LR
-    S3 --> SNS --> SQS --> Lambda --> StepFunctions --> EMR --> Parquet --> Athena
-```
+## Detailed workflow
+
+Follow the numbered steps down each panel. Side branches show controls, exceptions and recovery. The architecture describes the intended deployment. Sample results use synthetic records.
+
+### 1. Route a versioned S3 event
+
+[![Route a versioned S3 event, steps 1 to 5](workflow-1.svg)](workflow-1.svg)
+
+[Open full size](workflow-1.svg) · [Read the code](events.py)
+
+### 2. Build the EMR snapshot
+
+[![Build the EMR snapshot, steps 6 to 10](workflow-2.svg)](workflow-2.svg)
+
+[Open full size](workflow-2.svg) · [Read the code](spark_job.py)
+
+### 3. Validate and release the report
+
+[![Validate and release the report, steps 11 to 15](workflow-3.svg)](workflow-3.svg)
+
+[Open full size](workflow-3.svg) · [Read the code](warehouse.sql)
 
 ## Performance and operations
 
