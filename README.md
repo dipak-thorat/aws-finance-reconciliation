@@ -8,25 +8,13 @@ Reconcile transactions with account and customer lookups. A correction to transa
 
 ## Detailed workflow
 
-Follow the numbered steps down each panel. Side branches show controls, exceptions and recovery. The architecture describes the intended deployment. Sample results use synthetic records.
+[![AWS Finance Reconciliation flowchart with decisions and recovery paths](workflow.svg)](workflow.svg)
 
-### 1. Route a versioned S3 event
+[Open the full-size flowchart](workflow.svg) · [events.py](events.py) · [spark_job.py](spark_job.py) · [warehouse.sql](warehouse.sql)
 
-[![Route a versioned S3 event, steps 1 to 5](workflow-1.svg)](workflow-1.svg)
+Diamonds show decisions, cylinders show storage and dashed arrows show retry paths. This design uses synthetic examples. Managed cloud services require separate validation.
 
-[Open full size](workflow-1.svg) · [Read the code](events.py)
-
-### 2. Build the EMR snapshot
-
-[![Build the EMR snapshot, steps 6 to 10](workflow-2.svg)](workflow-2.svg)
-
-[Open full size](workflow-2.svg) · [Read the code](spark_job.py)
-
-### 3. Validate and release the report
-
-[![Validate and release the report, steps 11 to 15](workflow-3.svg)](workflow-3.svg)
-
-[Open full size](workflow-3.svg) · [Read the code](warehouse.sql)
+[Storage and consumers](PROJECT_FLOW.md#storage-and-consumers)
 
 ## Performance and operations
 

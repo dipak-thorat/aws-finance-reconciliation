@@ -8,25 +8,26 @@
 
 ## 1. Route one object version
 
-Follow the numbered steps down each panel. Side branches show controls, exceptions and recovery. The architecture describes the intended deployment. Sample results use synthetic records.
+[![AWS Finance Reconciliation flowchart with decisions and recovery paths](workflow.svg)](workflow.svg)
 
-### 1. Route a versioned S3 event
+[Open the full-size flowchart](workflow.svg) · [events.py](events.py) · [spark_job.py](spark_job.py) · [warehouse.sql](warehouse.sql)
 
-[![Route a versioned S3 event, steps 1 to 5](workflow-1.svg)](workflow-1.svg)
+Diamonds show decisions, cylinders show storage and dashed arrows show retry paths. This design uses synthetic examples. Managed cloud services require separate validation.
 
-[Open full size](workflow-1.svg) · [Read the code](events.py)
+### Storage and consumers
 
-### 2. Build the EMR snapshot
+HISTORY and REFS are S3 input prefixes. OUTPUT is a fresh prefix such as s3://demo-bucket/finance/run42. Freezing history and switching report readers are deployment steps.
 
-[![Build the EMR snapshot, steps 6 to 10](workflow-2.svg)](workflow-2.svg)
-
-[Open full size](workflow-2.svg) · [Read the code](spark_job.py)
-
-### 3. Validate and release the report
-
-[![Validate and release the report, steps 11 to 15](workflow-3.svg)](workflow-3.svg)
-
-[Open full size](workflow-3.svg) · [Read the code](warehouse.sql)
+| Handoff | Writer | Location and format | Reader and purpose |
+|---|---|---|---|
+| Landing | Payments producer | Versioned S3 landing/*.csv · headered CSV | S3 passes object metadata through SNS and SQS to Lambda. The queue carries a reference, not payment rows. |
+| Dispatch | Lambda events.py | Step Functions execution name derived from bucket, key and version | The planned workflow selects one complete history for EMR. A repeated event does not start a second execution. |
+| Bronze | EMR spark_job.py reads HISTORY CSV | OUTPUT/bronze/ · Parquet with source_file | Spark rereads Bronze, validates amounts in cents, removes exact duplicates and rejects conflicting versions. |
+| Lookups | Reference data owners | REFS/accounts.csv and REFS/customers.csv · CSV | Spark checks account and customer uniqueness and coverage before joining. |
+| Rejects | EMR Spark | OUTPUT/rejected/ · Parquet | Data stewards can inspect invalid rows after a successful transform. |
+| Silver | silver.sql | Session view silver and OUTPUT/silver/ · Parquet snapshot by transaction ID | gold.sql reads the view directly. The saved files provide a separate inspection copy. |
+| Gold | EMR Spark SQL | OUTPUT/gold/business_date=YYYY-MM-DD/ · partitioned Parquet | Spark rereads the output count. Analysts can compare successful debit totals by customer, segment, day and currency. |
+| Serving plan | Release operator | One approved snapshot for Athena or a separate flat Parquet export for Redshift | Athena queries date partitions. Redshift loads incoming rows, checks keys and replaces daily_spending for BI. |
 
 <details>
 <summary>Read all 15 steps as text</summary>
