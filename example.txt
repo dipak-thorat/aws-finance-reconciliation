@@ -1,0 +1,4 @@
+data/full.csv (6, 4, 1, 1)
+data/changes.csv (1, 1, 0, 0)
+{"customer_id": "C1", "segment": "Retail", "business_date": "2026-01-01", "currency": "INR", "transactions": 1, "spending_cents": 6000000}
+{"customer_id": "C1", "segment": "Retail", "business_date": "2026-01-01", "currency": "USD", "transactions": 1, "spending_cents": 1025}
