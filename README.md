@@ -1,6 +1,6 @@
 # Event-driven financial reconciliation on AWS
 
-[![CI](https://github.com/thoratdataengineer-gif/aws-finance-reconciliation/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/thoratdataengineer-gif/aws-finance-reconciliation/actions/workflows/ci.yml)
+[![CI](https://github.com/dipak-thorat/aws-finance-reconciliation/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/dipak-thorat/aws-finance-reconciliation/actions/workflows/ci.yml)
 
 **[Project flow and worked example](PROJECT_FLOW.md)** · Trace a repeated S3 notification and reconcile the report before publication.
 
